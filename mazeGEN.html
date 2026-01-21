@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Animated Maze Generator</title>
+<style>
+  body {
+    background: #111;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+  }
+  input[type="number"], input[type="text"] {
+    width: 120px;
+    padding: 6px;
+    margin: 4px;
+    font-size: 16px;
+  }
+  input[type="range"] {
+    width: 260px;
+  }
+  button {
+    padding: 8px 14px;
+    font-size: 16px;
+    cursor: pointer;
+    margin: 4px;
+  }
+  canvas {
+    margin-top: 15px;
+    border: 2px solid white;
+  }
+</style>
+</head>
+<body>
+
+<h2>Animated Maze Generator</h2>
+
+<input id="length" type="number" placeholder="Length" min="5" step="1"><br>
+<input id="width" type="number" placeholder="Width" min="5" step="1"><br>
+
+<p>
+Difficulty<br>
+Easy
+<input id="difficulty" type="range" min="0" max="100" value="50">
+Impossible
+</p>
+
+<button onclick="generate()">Generate Maze</button><br>
+
+<input id="exportName" type="text" placeholder="Maze name">
+<button onclick="exportMaze()">Export Maze</button>
+<button onclick="importMaze()">Import Maze</button>
+<input id="importFile" type="file" style="display:none">
+
+<br>
+<canvas id="mazeCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("mazeCanvas");
+const ctx = canvas.getContext("2d");
+
+const TILE = 20;
+let maze, width, height;
+let stack = [];
+let animating = false;
+
+function generate() {
+  if (animating) return;
+
+  width = parseInt(document.getElementById("length").value);
+  height = parseInt(document.getElementById("width").value);
+
+  if (isNaN(width) || isNaN(height)) {
+    alert("Whole numbers only.");
+    return;
+  }
+  if (width < 5 || height < 5) {
+    alert("Minimum size is 5x5.");
+    return;
+  }
+
+  if (width % 2 === 0) width++;
+  if (height % 2 === 0) height++;
+
+  canvas.width = width * TILE;
+  canvas.height = height * TILE;
+
+  maze = Array.from({ length: height }, () =>
+    Array(width).fill(1)
+  );
+
+  stack = [{ x: 1, y: 1, dir: null }];
+  animating = true;
+
+  requestAnimationFrame(step);
+}
+
+function step() {
+  if (stack.length === 0) {
+    animating = false;
+    maze[1][1] = 0;
+    maze[height - 2][width - 2] = 0;
+    drawMaze();
+    return;
+  }
+
+  const slider = document.getElementById("difficulty").value / 100;
+  const difficulty = slider; // Higher = harder
+
+  const current = stack[stack.length - 1];
+  const { x, y, dir } = current;
+
+  maze[y][x] = 0;
+
+  let dirs = [
+    [0, -2],
+    [2, 0],
+    [0, 2],
+    [-2, 0]
+  ];
+
+  shuffle(dirs);
+  dirs = dirs.filter(d => !dir || d[0] !== -dir[0] || d[1] !== -dir[1]);
+
+  const turnChance = 0.15 + difficulty * 0.55;
+  if (dir && Math.random() > turnChance) {
+    dirs.unshift(dir);
+  }
+
+  let moved = false;
+
+  for (const [dx, dy] of dirs) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx > 0 && ny > 0 && nx < width-1 && ny < height-1 && maze[ny][nx] === 1) {
+      maze[y + dy/2][x + dx/2] = 0;
+      stack.push({x: nx, y: ny, dir:[dx, dy]});
+      moved = true;
+      break;
+    }
+  }
+
+  if (!moved) stack.pop();
+  drawMaze();
+  requestAnimationFrame(step);
+}
+
+function shuffle(arr) {
+  for (let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+}
+
+function drawMaze() {
+  for (let y=0;y<height;y++){
+    for (let x=0;x<width;x++){
+      let color;
+      if (x===1 && y===1) color="yellow";
+      else if (x===width-2 && y===height-2) color="blue";
+      else color = maze[y][x]===1?"green":"black";
+
+      ctx.fillStyle=color;
+      ctx.fillRect(x*TILE, y*TILE, TILE, TILE);
+
+      ctx.strokeStyle="white";
+      ctx.strokeRect(x*TILE, y*TILE, TILE, TILE);
+    }
+  }
+}
+
+// ----- EXPORT FUNCTION -----
+function exportMaze() {
+  if(!maze) { alert("Generate a maze first"); return; }
+  const name = document.getElementById("exportName").value.trim() || "maze";
+  // Convert maze to JSON string
+  const json = JSON.stringify(maze);
+  // Simple scramble using base64
+  const encoded = btoa(json);
+  const blob = new Blob([encoded], {type:"text/plain"});
+  const link = document.createElement("a");
+  link.download = name + ".meza";
+  link.href = URL.createObjectURL(blob);
+  link.click();
+}
+
+// ----- IMPORT FUNCTION -----
+function importMaze() {
+  document.getElementById("importFile").click();
+  document.getElementById("importFile").onchange = function(evt){
+    const file = evt.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e){
+      try {
+        const decoded = atob(e.target.result);
+        maze = JSON.parse(decoded);
+        height = maze.length;
+        width = maze[0].length;
+        canvas.width = width * TILE;
+        canvas.height = height * TILE;
+        drawMaze();
+      } catch(err){
+        alert("Invalid .meza file");
+      }
+    }
+    reader.readAsText(file);
+  }
+}
+</script>
+
+</body>
+</html>
